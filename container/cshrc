@@ -1,0 +1,19 @@
+# ~/.cshrc for the NMRPipe container user
+
+set nmrtype = `cat /opt/nmrpipe/.nmrtype`
+
+if ( -e /opt/nmrpipe/com/nmrInit.$nmrtype.com ) then
+   source /opt/nmrpipe/com/nmrInit.$nmrtype.com
+endif
+
+if ( -e /opt/nmrpipe/dynamo/com/dynInit.com ) then
+   source /opt/nmrpipe/dynamo/com/dynInit.com
+endif
+
+if ( $?prompt ) then
+   set prompt = "[nmrpipe %c]%# "
+   set filec
+   set history = 500
+   alias ls ls --color=auto
+   alias ll ls -l
+endif

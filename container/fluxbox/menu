@@ -1,0 +1,9 @@
+[begin] (NMRPipe)
+  [exec] (NMRDraw) {nmrDraw}
+  [exec] (Terminal - C shell) {xterm -e tcsh -l}
+  [separator]
+  [exec] (Self-check) {xterm -hold -e nmr-doctor}
+  [separator]
+  [config] (Window manager settings)
+  [reconfig] (Reload menu)
+[end]

@@ -1,0 +1,37 @@
+#!/bin/bash
+# Quick self-check of the NMRPipe installation inside the container.
+NMRPIPE_HOME="${NMRPIPE_HOME:-/opt/nmrpipe}"
+[ -f "$NMRPIPE_HOME/nmrpipe.env.sh" ] && . "$NMRPIPE_HOME/nmrpipe.env.sh"
+TYPE="$(cat "$NMRPIPE_HOME/.nmrtype" 2>/dev/null || echo '?')"
+ok=0
+
+echo "Architecture : $(uname -m)"
+echo "NMRPipe type : $TYPE"
+echo "NMRBASE      : ${NMRBASE:-<unset>}"
+for prog in nmrPipe nmrDraw nmrWish bruk2pipe var2pipe showhdr; do
+    p="$(command -v "$prog" 2>/dev/null)"
+    printf '  %-10s %s\n' "$prog" "${p:-NOT FOUND}"
+    if [ -z "$p" ]; then case "$prog" in nmrPipe|nmrDraw) ok=1 ;; esac; fi
+done
+
+bindir="$NMRPIPE_HOME/nmrbin.$TYPE"
+if [ -d "$bindir" ]; then
+    echo "Checking shared libraries in $bindir ..."
+    # NMRPipe's launcher scripts (e.g. nmrDraw) point their programs at NMRPipe's own library
+    # folders (nmrbin.<type>/lib, $NMRLIB) before starting them, so check the same way.
+    nmrlibs="$(find "$NMRPIPE_HOME" \( -name '*.so' -o -name '*.so.*' \) \( -type f -o -type l \) -printf '%h\n' 2>/dev/null | sort -u | paste -sd: -)"
+    libpath="${NMRLIB:+$NMRLIB:}${nmrlibs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    missing="$(for f in "$bindir"/*; do
+        [ -f "$f" ] && file -b "$f" | grep -q ELF || continue
+        LD_LIBRARY_PATH="$libpath" ldd "$f" 2>/dev/null | grep 'not found' | sed "s|^|  $(basename "$f"): |"
+    done | sort -u)"
+    if [ -n "$missing" ]; then echo "$missing"; ok=1; else echo "  all libraries resolved"; fi
+    if [ -n "$nmrlibs" ]; then echo "  (including NMRPipe's own libraries in: ${nmrlibs//:/, })"; fi
+    if [ -f "$bindir/nmrdraw.exe" ]; then echo "  nmrdraw.exe: $(file -b "$bindir/nmrdraw.exe" | cut -d, -f1-2)"; fi
+fi
+
+if command -v nmrPipe >/dev/null; then
+    echo "nmrPipe test : $( (nmrPipe -help 2>&1 || true) | head -1)"
+fi
+[ $ok -eq 0 ] && echo "RESULT: OK" || echo "RESULT: problems found (see above)"
+exit $ok

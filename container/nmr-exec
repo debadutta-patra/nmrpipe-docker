@@ -1,0 +1,20 @@
+#!/bin/bash
+# Runs a command with the NMRPipe environment loaded.
+# Used by the host-side command shims via `docker exec`.
+NMRPIPE_HOME="${NMRPIPE_HOME:-/opt/nmrpipe}"
+# shellcheck disable=SC1091
+[ -f "$NMRPIPE_HOME/nmrpipe.env.sh" ] && . "$NMRPIPE_HOME/nmrpipe.env.sh"
+# Use the host user's file-creation mask (e.g. 002 for group-writable lab folders).
+case "${NMR_UMASK:-}" in [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) umask "$NMR_UMASK" ;; esac
+# Running as the host user's UID (multi-user setups): use a private, writable home
+# seeded with the default C-shell and desktop settings.
+if [ ! -w "${HOME:-/nonexistent}" ] || [ "$(id -u)" != "$(stat -c %u "$HOME" 2>/dev/null)" ]; then
+    NMR_HOME="/tmp/nmrhome-$(id -u)"
+    if [ ! -d "$NMR_HOME" ]; then
+        mkdir -p "$NMR_HOME" && cp -R /home/nmr/. "$NMR_HOME"/ 2>/dev/null
+        chmod -R u+rwX "$NMR_HOME" 2>/dev/null
+    fi
+    export HOME="$NMR_HOME"
+fi
+
+exec "$@"

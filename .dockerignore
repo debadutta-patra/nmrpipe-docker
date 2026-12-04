@@ -1,0 +1,7 @@
+.git
+*.md
+nmrpipe.sh
+nmrpipe_files/*.verified
+nmrpipe_files/*.part
+nmrpipe_files/*.bad
+nmrpipe_files/*.error.html

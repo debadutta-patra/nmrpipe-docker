@@ -242,8 +242,23 @@ container_port() {   # container_port INTERNAL_PORT: host port it is published o
     docker port "$NAME" "$1/tcp" 2>/dev/null | sed -n '1s/.*://p'
 }
 
-is_running() {
-    [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = "true" ]
+container_state() {   # running, paused, exited, created, restarting, dead, or empty if there is none
+    docker inspect -f '{{.State.Status}}' "$NAME" 2>/dev/null || true
+}
+
+resume_if_paused() {   # a paused container still counts as "running" to Docker but can't run commands
+    if [ "$(container_state)" = paused ]; then
+        if docker unpause "$NAME" >/dev/null 2>&1; then
+            say "The NMRPipe container was paused; resumed it."
+        elif [ "$(container_state)" != running ]; then   # (not just resumed by a parallel pipeline stage)
+            warn "The NMRPipe container is paused and could not be resumed; try: nmrpipe-docker restart"
+        fi
+    fi
+}
+
+is_running() {   # running and able to run commands (a paused container is resumed first)
+    resume_if_paused
+    [ "$(container_state)" = running ]
 }
 
 abs_dir() {
@@ -554,10 +569,14 @@ exec_in_container() {
     local mode="$1"; shift
     local info cid mounts x11label just_started=0 line here target=exec
     here="$(here_dir)"
-    local fmt='{{.State.Running}}|{{.Id}}|{{index .Config.Labels "nmrpipe.x11"}}|{{index .Config.Labels "nmrpipe.mounts"}}'
+    local fmt='{{.State.Status}}|{{.Id}}|{{index .Config.Labels "nmrpipe.x11"}}|{{index .Config.Labels "nmrpipe.mounts"}}'
     command -v docker >/dev/null 2>&1 || die "Docker not found."
     info="$(docker inspect -f "$fmt" "$NAME" 2>/dev/null || true)"
-    if [ "${info%%|*}" != "true" ]; then
+    if [ "${info%%|*}" = paused ]; then
+        resume_if_paused
+        info="$(docker inspect -f "$fmt" "$NAME" 2>/dev/null || true)"
+    fi
+    if [ "${info%%|*}" != running ]; then
         need_docker; need_image
         check_shareable "$here"
         path_under "$here" "$NMRPIPE_MOUNTS:$(remembered_folders)" || remember_folder "$(share_root_for "$here")" || true
